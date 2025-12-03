@@ -43,10 +43,11 @@ ENV/
 .env.local
 
 # Large Model Files (Download separately or use Git LFS)
-models/*.pkl
-models/*.joblib
-models/*.h5
-models/*.model
+# Commented out to include small trained models (<100KB) for deployment
+# models/*.pkl
+# models/*.joblib
+# models/*.h5
+# models/*.model
 
 # Large Datasets (Provide download link in README)
 data/*.csv

@@ -7,16 +7,27 @@ import pandas as pd
 import joblib
 import io
 import os
+import logging
+from datetime import datetime
 from src.recommendation import get_retention_recommendation
 from src.explainability import explain_prediction
 from src.pdf_generator import create_single_customer_pdf, create_batch_pdf
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="Customer Churn Prediction API")
 
-# CORS
+# CORS - Production-ready configuration
+# Set ALLOWED_ORIGINS environment variable for production (comma-separated)
+allowed_origins = os.getenv("ALLOWED_ORIGINS", "*").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -31,11 +42,12 @@ app.mount("/app", StaticFiles(directory="frontend"), name="frontend")
 async def read_index():
     return FileResponse('frontend/index.html')
 
-print("Loading models...")
+logger.info("Loading models...")
 model = joblib.load('models/best_model.pkl')
 feature_names = joblib.load('models/feature_names.pkl')
 kmeans = joblib.load('models/kmeans_model.pkl')
 preprocessor = joblib.load('models/preprocessor.pkl')
+logger.info("Models loaded successfully")
 
 # Load encoded feature names (generated after one-hot encoding)
 try:
@@ -72,9 +84,14 @@ class CustomerData(BaseModel):
     MonthlyCharges: float
     TotalCharges: float
 
-@app.get("/")
-def read_root():
-    return {"message": "Churn Prediction API is running"}
+@app.get("/health")
+def health_check():
+    """Health check endpoint for deployment platforms"""
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "service": "Customer Churn Prediction API"
+    }
 
 @app.post("/predict")
 def predict(data: CustomerData):
@@ -159,7 +176,7 @@ async def predict_batch(file: UploadFile = File(...)):
                 risk_levels.append("Safe")
         
         # Recommendations
-        recommendations = [get_retention_recommendation(p) for p in probs]
+        recommendations = [get_retention_recommendation(churn_prob=p) for p in probs]
         
         # Add results to DataFrame
         df['Churn_Probability'] = probs
@@ -236,7 +253,7 @@ async def predict_batch_pdf(file: UploadFile = File(...)):
         preds = (probs > 0.5).astype(int)
         
         # Recommendations
-        recommendations = [get_retention_recommendation(p) for p in probs]
+        recommendations = [get_retention_recommendation(churn_prob=p) for p in probs]
         
         # Prepare results
         results = []
